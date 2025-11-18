@@ -1,204 +1,506 @@
 <!DOCTYPE html>
-<html lang="pt-br">
+<html lang="pt-BR">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Controle de Entrada de Carros</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoramento de Permanência de Veículos</title>
+    
+    <!-- Carrega o Tailwind CSS para estilização rápida e responsiva -->
     <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Configuração do Tailwind (DEPOIS do carregamento do CDN) -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary': '#4f46e5',
+                        'secondary': '#10b981',
+                        'bg-dark': '#1f2937',
+                        'text-light': '#f3f4f6',
+                    }
+                }
+            }
+        }
+    </script>
+    
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* Cor de fundo clara para contraste */
+        }
+        .card {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            transition: transform 0.2s;
+        }
+        .card:hover {
+            transform: translateY(-2px);
+        }
+        .plate-input {
+            text-transform: uppercase;
+        }
+    </style>
 </head>
+<body class="p-4 md:p-8 bg-gray-50 min-h-screen">
 
-<body class="bg-gray-900 text-white">
-
-    <!-- HEADER -->
-    <header class="bg-gray-800 p-4 shadow-lg">
-        <h1 class="text-2xl font-bold text-center">Controle de Entrada e Saída</h1>
+    <header class="text-center mb-10">
+        <h1 class="text-4xl font-extrabold text-primary mb-2">Monitoramento de Pátio</h1>
+        <p class="text-gray-600 text-lg">Controle de entrada e tempo de permanência de veículos em tempo real.</p>
     </header>
 
-    <!-- FORMULÁRIO -->
-    <section class="p-4 max-w-2xl mx-auto bg-gray-800 rounded-xl shadow-md mt-6">
-        <h2 class="text-xl font-semibold mb-4">Registrar Entrada</h2>
+    <div id="status-message" class="hidden fixed top-4 right-4 bg-green-500 text-white p-4 rounded-lg shadow-xl z-50 transition duration-300 transform" role="alert">
+        <!-- Mensagens de sucesso/erro serão inseridas aqui -->
+    </div>
 
-        <div class="space-y-3">
-            <input id="nome" type="text" placeholder="Nome" class="w-full p-2 rounded bg-gray-700">
-            <input id="telefone" type="text" placeholder="Telefone" class="w-full p-2 rounded bg-gray-700">
-            <input id="placa" type="text" placeholder="Placa do carro" class="w-full p-2 rounded bg-gray-700">
+    <!-- Seção de Controle -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12">
+
+        <!-- Cartão de Entrada -->
+        <div class="card bg-white p-6 rounded-xl border border-green-200">
+            <h2 class="text-2xl font-semibold mb-4 text-green-700">Entrada de Veículo</h2>
+            <div class="space-y-4">
+                <input type="text" id="entryPlate" placeholder="PLACA (Ex: ABC1D23)" maxlength="7" class="plate-input w-full p-3 border-2 border-green-300 rounded-lg focus:border-green-500 focus:ring focus:ring-green-100 text-lg font-mono tracking-wider">
+                <button onclick="registerEntry()" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 rounded-lg transition duration-150">
+                    Registrar Entrada e Iniciar Contagem
+                </button>
+            </div>
         </div>
 
-        <button id="btnEntrada" class="mt-4 w-full bg-green-600 hover:bg-green-700 p-3 rounded">
-            Registrar Entrada
-        </button>
+        <!-- Cartão de Saída -->
+        <div class="card bg-white p-6 rounded-xl border border-red-200">
+            <h2 class="text-2xl font-semibold mb-4 text-red-700">Saída de Veículo</h2>
+            <div class="space-y-4">
+                <input type="text" id="exitPlate" placeholder="PLACA (Ex: ABC1D23)" maxlength="7" class="plate-input w-full p-3 border-2 border-red-300 rounded-lg focus:border-red-500 focus:ring focus:ring-100 text-lg font-mono tracking-wider">
+                <button onclick="registerExit()" class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-3 rounded-lg transition duration-150">
+                    Registrar Saída e Finalizar Contagem
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Dashboard de Acompanhamento Real -->
+    <section class="mb-12">
+        <h2 class="text-3xl font-bold text-primary mb-6">Dashboard em Tempo Real (Veículos Ativos)</h2>
+        <div id="activeCarsDashboard" class="space-y-4">
+            <!-- Os cards dos carros ativos serão inseridos aqui pelo JavaScript -->
+            <p id="loading-active" class="text-gray-500 text-center py-8">Carregando veículos ativos...</p>
+        </div>
+        <p id="no-active-cars" class="text-gray-500 text-center py-8 hidden">Nenhum veículo ativo no pátio.</p>
     </section>
 
-    <!-- LISTA DE CARROS ATIVOS -->
-    <section class="p-4 mt-8">
-        <h2 class="text-xl font-semibold mb-3">Carros no Pátio</h2>
-        <div id="listaAtivos" class="space-y-3"></div>
+    <!-- Histórico de Permanência -->
+    <section>
+        <h2 class="text-3xl font-bold text-primary mb-6">Histórico de Permanência (Últimos 10)</h2>
+        <div id="historyTable" class="overflow-x-auto bg-white rounded-xl shadow-md">
+            <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-100">
+                    <tr>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Placa</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Entrada</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Saída</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Duração Total</th>
+                    </tr>
+                </thead>
+                <tbody id="historyBody" class="bg-white divide-y divide-gray-200">
+                    <!-- Registros de histórico serão inseridos aqui pelo JavaScript -->
+                    <tr><td colspan="4" class="text-center text-gray-500 py-4">Carregando histórico...</td></tr>
+                </tbody>
+            </table>
+        </div>
     </section>
 
-    <!-- HISTÓRICO -->
-    <section class="p-4 mt-8">
-        <h2 class="text-xl font-semibold mb-3">Histórico de Entradas</h2>
-        <div id="listaHistorico" class="space-y-3"></div>
-    </section>
-
-    <!-- FIREBASE + APP -->
+    <!-- Script de Inicialização e Lógica -->
     <script type="module">
+        // Importações do Firebase
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, collection, query, where, onSnapshot, getDocs, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        // ------------------------------
-        // 1. IMPORTS
-        // ------------------------------
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-        import {
-            getFirestore,
-            collection,
-            addDoc,
-            deleteDoc,
-            doc,
-            onSnapshot,
-            serverTimestamp
-        } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+        // Configurações e Variáveis Globais
+        setLogLevel('Debug');
+        
+        // Acessando variáveis globais de forma segura
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-parking-app';
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
 
-
-        // ------------------------------
-        // 2. CONFIGURE SEU FIREBASE AQUI
-        // ------------------------------
-        const firebaseConfig = {
-            apiKey: "SUA_API_KEY",
-            authDomain: "SEU_AUTH_DOMAIN",
-            projectId: "SEU_PROJECT_ID",
-            storageBucket: "SEU_BUCKET",
-            messagingSenderId: "SEU_SENDER_ID",
-            appId: "SUA_APP_ID"
+        let db;
+        let auth;
+        let userId = 'anon_user'; // Valor inicial
+        let timerIntervalId = null; // ID para o intervalo de atualização do tempo
+        
+        // Caminho da coleção de dados: /artifacts/{appId}/users/{userId}/parking_records
+        const getCollectionRef = (dbInstance, currentUserId) => {
+            return collection(dbInstance, `artifacts/${appId}/users/${currentUserId}/parking_records`);
         };
 
-        // ------------------------------
-        // 3. INICIAR FIREBASE
-        // ------------------------------
-        const app = initializeApp(firebaseConfig);
-        const db = getFirestore(app);
+        /**
+         * Exibe uma mensagem de status temporária (sucesso ou erro).
+         * @param {string} message Mensagem a ser exibida.
+         * @param {boolean} isError Se é uma mensagem de erro.
+         */
+        function showStatusMessage(message, isError = false) {
+            const statusDiv = document.getElementById('status-message');
+            // Adicionar verificação de elemento
+            if (!statusDiv) return;
 
-        const colAtivos = collection(db, "active_cars");
-        const colHistorico = collection(db, "history");
+            statusDiv.textContent = message;
+            
+            // Limpa classes anteriores e aplica as novas
+            statusDiv.classList.remove('hidden', 'bg-green-500', 'bg-red-500');
+            statusDiv.classList.add(isError ? 'bg-red-500' : 'bg-green-500', 'translate-y-0');
+
+            setTimeout(() => {
+                statusDiv.classList.add('hidden');
+                statusDiv.classList.remove('translate-y-0');
+            }, 3000);
+        }
+
+        /**
+         * Inicializa o Firebase e o Autentica.
+         */
+        async function initializeFirebase() {
+            try {
+                if (!firebaseConfig || Object.keys(firebaseConfig).length === 0) {
+                    throw new Error("Configuração do Firebase não encontrada.");
+                }
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // Autenticação com o token ou anonimamente
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                
+                userId = auth.currentUser.uid;
+                console.log("Firebase e autenticação inicializados. User ID:", userId);
+
+                // Inicia os listeners de dados
+                startRealtimeListeners();
+
+            } catch (error) {
+                console.error("Erro na inicialização do Firebase:", error);
+                showStatusMessage(`Erro ao conectar ao banco de dados: ${error.message}`, true);
+            }
+        }
+
+        /**
+         * Formata o tempo de permanência de milissegundos para H:M:S.
+         * @param {number} ms Milissegundos de duração.
+         * @returns {string} Tempo formatado.
+         */
+        function formatDuration(ms) {
+            if (ms < 0) ms = 0;
+            const totalSeconds = Math.floor(ms / 1000);
+            const hours = Math.floor(totalSeconds / 3600);
+            const minutes = Math.floor((totalSeconds % 3600) / 60);
+            const seconds = totalSeconds % 60;
+
+            const pad = (num) => num.toString().padStart(2, '0');
+            return `${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`;
+        }
+        
+        /**
+         * Formata o timestamp do Firestore para uma string de data/hora legível.
+         * @param {object} timestamp O objeto Timestamp do Firestore.
+         * @returns {string} Data e hora formatada.
+         */
+        function formatTimestamp(timestamp) {
+            if (!timestamp) return 'N/A';
+            const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+            return date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' });
+        }
+        
+        /**
+         * Força a busca manual dos veículos ativos e re-renderiza o dashboard.
+         * Lê diretamente o cache local do Firebase, resolvendo a lentidão do onSnapshot.
+         */
+        async function forceDashboardRefresh() {
+            try {
+                console.log("Forçando leitura manual do Dashboard (Leitura de Cache)...");
+                const recordsRef = getCollectionRef(db, userId);
+                const activeQuery = query(recordsRef, where('status', '==', 'ACTIVE'));
+                
+                // Busca manual dos dados (deve ler o dado recém-escrito no cache)
+                const snapshot = await getDocs(activeQuery);
+                
+                const activeCars = [];
+                snapshot.forEach(doc => {
+                    activeCars.push({ id: doc.id, ...doc.data() });
+                });
+                
+                // Re-renderiza o dashboard
+                renderDashboard(activeCars);
+                console.log(`Dashboard atualizado manualmente com ${activeCars.length} veículos.`);
+
+            } catch (error) {
+                console.error("Erro ao forçar atualização do Dashboard:", error);
+            }
+        }
 
 
-        // ------------------------------
-        // 4. REGISTRAR ENTRADA
-        // ------------------------------
-        async function registrarEntrada() {
-            const nome = document.getElementById("nome").value.trim();
-            const telefone = document.getElementById("telefone").value.trim();
-            const placa = document.getElementById("placa").value.trim();
+        /**
+         * Anexando a função ao objeto window para ser acessível pelo onclick do HTML.
+         * Registra a entrada de um veículo no pátio.
+         */
+        window.registerEntry = async function() {
+            const input = document.getElementById('entryPlate');
+            const plate = input.value.trim().toUpperCase();
 
-            if (!nome || !telefone || !placa) {
-                alert("Preencha todos os campos!");
+            if (!plate || plate.length < 4) {
+                showStatusMessage("Por favor, insira uma placa válida.", true);
                 return;
             }
 
-            await addDoc(colAtivos, {
-                nome,
-                telefone,
-                placa: placa.toUpperCase(),
-                entrada: serverTimestamp()
+            try {
+                const recordsRef = getCollectionRef(db, userId);
+                
+                // 1. Verificar se já existe um registro ATIVO para esta placa
+                const activeQuery = query(recordsRef, where('plate', '==', plate), where('status', '==', 'ACTIVE'));
+                const activeSnapshot = await getDocs(activeQuery);
+                
+                if (!activeSnapshot.empty) {
+                    showStatusMessage(`A placa ${plate} já está ATIVA no pátio.`, true);
+                    return;
+                }
+
+                // 2. Criar novo registro
+                const newRecord = {
+                    plate: plate,
+                    entryTime: Date.now(), // Usamos milissegundos para facilitar a contagem
+                    exitTime: null,
+                    duration: null,
+                    status: 'ACTIVE',
+                    timestamp: new Date() // Timestamp para ordenação
+                };
+
+                const docId = plate; // Usa a placa como ID do documento para fácil localização
+                await setDoc(doc(recordsRef, docId), newRecord);
+
+                input.value = ''; // Limpa o input
+                showStatusMessage(`Entrada da placa ${plate} registrada com sucesso!`);
+                
+                // --- REFORÇO OTIMISTA FINAL ---
+                // Força a listagem imediatamente. Ao remover o atraso, a leitura deve
+                // puxar o dado do cache local do Firebase de forma síncrona/imediata.
+                await forceDashboardRefresh(); 
+
+            } catch (error) {
+                console.error("Erro ao registrar entrada:", error);
+                showStatusMessage(`Falha ao registrar entrada: ${error.message}`, true);
+            }
+        };
+
+        /**
+         * Anexando a função ao objeto window para ser acessível pelo onclick do HTML.
+         * Registra a saída de um veículo, finaliza a contagem e salva no histórico.
+         */
+        window.registerExit = async function() {
+            const input = document.getElementById('exitPlate');
+            const plate = input.value.trim().toUpperCase();
+
+            if (!plate || plate.length < 4) {
+                showStatusMessage("Por favor, insira uma placa válida para saída.", true);
+                return;
+            }
+
+            try {
+                const recordsRef = getCollectionRef(db, userId);
+
+                // 1. Encontrar o registro ATIVO
+                const activeQuery = query(recordsRef, where('plate', '==', plate), where('status', '==', 'ACTIVE'));
+                const activeSnapshot = await getDocs(activeQuery);
+                
+                if (activeSnapshot.empty) {
+                    showStatusMessage(`A placa ${plate} NÃO está ativa no pátio.`, true);
+                    return;
+                }
+                
+                const activeDoc = activeSnapshot.docs[0];
+                const activeData = activeDoc.data();
+                const docRef = activeDoc.ref;
+
+                // 2. Calcular a duração e atualizar o status
+                const exitTime = Date.now();
+                const duration = exitTime - activeData.entryTime;
+
+                await updateDoc(docRef, {
+                    exitTime: exitTime,
+                    duration: duration,
+                    status: 'COMPLETED',
+                    timestamp: new Date() // Atualiza o timestamp para ordenação no histórico
+                });
+
+                // 3. Atualização Otimista da Interface
+                const activeCard = document.getElementById(plate);
+                if (activeCard) {
+                    // Remove o card da lista de ativos imediatamente para feedback instantâneo
+                    activeCard.remove();
+                    // Garante que a mensagem de 'Nenhum veículo ativo' apareça se a lista ficar vazia
+                    if (document.getElementById('activeCarsDashboard').childElementCount === 0) {
+                        document.getElementById('no-active-cars').classList.remove('hidden');
+                    }
+                }
+
+                input.value = ''; // Limpa o input
+                showStatusMessage(`Saída da placa ${plate} registrada. Permanência: ${formatDuration(duration)}`);
+
+            } catch (error) {
+                console.error("Erro ao registrar saída:", error);
+                showStatusMessage(`Falha ao registrar saída: ${error.message}`, true);
+            }
+        };
+
+        /**
+         * Inicia os listeners em tempo real para o Dashboard Ativo e Histórico.
+         */
+        function startRealtimeListeners() {
+            if (!db || userId === 'anon_user') return;
+
+            const recordsRef = getCollectionRef(db, userId);
+
+            // --- 1. Listener para Veículos Ativos (Dashboard) ---
+            const activeQuery = query(recordsRef, where('status', '==', 'ACTIVE'));
+            
+            onSnapshot(activeQuery, (snapshot) => {
+                const activeCars = [];
+                snapshot.forEach(doc => {
+                    activeCars.push({ id: doc.id, ...doc.data() });
+                });
+                
+                renderDashboard(activeCars);
+            }, (error) => {
+                console.error("Erro ao ouvir o Dashboard Ativo:", error);
+                showStatusMessage("Erro ao carregar o dashboard em tempo real.", true);
             });
 
-            document.getElementById("nome").value = "";
-            document.getElementById("telefone").value = "";
-            document.getElementById("placa").value = "";
-        }
+            // --- 2. Listener para Histórico ---
+            // Consulta para buscar os 10 últimos registros COMPLETED, ordenados pela saída (timestamp)
+            const historyQuery = query(recordsRef, where('status', '==', 'COMPLETED')); // Não uso orderBy para evitar erros de índice. Faço a ordenação no cliente.
+            
+            onSnapshot(historyQuery, (snapshot) => {
+                const historyRecords = [];
+                snapshot.forEach(doc => {
+                    historyRecords.push({ id: doc.id, ...doc.data() });
+                });
 
-        document.getElementById("btnEntrada").onclick = registrarEntrada;
+                // Ordena pelo timestamp (saída) no cliente, do mais recente para o mais antigo
+                historyRecords.sort((a, b) => (b.timestamp.toDate ? b.timestamp.toDate().getTime() : b.timestamp) - (a.timestamp.toDate ? a.timestamp.toDate().getTime() : a.timestamp));
 
-
-        // ------------------------------
-        // 5. REGISTRAR SAÍDA
-        // ------------------------------
-        async function registrarSaida(id, dados) {
-
-            await addDoc(colHistorico, {
-                ...dados,
-                saida: serverTimestamp()
+                renderHistory(historyRecords.slice(0, 10)); // Exibe apenas os últimos 10
+            }, (error) => {
+                console.error("Erro ao ouvir o Histórico:", error);
+                document.getElementById('historyBody').innerHTML = `<tr><td colspan="4" class="text-center text-red-500 py-4">Falha ao carregar o histórico.</td></tr>`;
             });
-
-            await deleteDoc(doc(db, "active_cars", id));
         }
 
+        /**
+         * Renderiza o dashboard de carros ativos e atualiza o timer.
+         * @param {Array<object>} activeCars Lista de documentos de carros ativos.
+         */
+        function renderDashboard(activeCars) {
+            const dashboardDiv = document.getElementById('activeCarsDashboard');
+            const loadingText = document.getElementById('loading-active');
+            const noActiveCars = document.getElementById('no-active-cars');
+            
+            // Adicionando verificações de nulidade para evitar o TypeError,
+            // caso o listener do Firestore seja acionado antes que o DOM esteja pronto.
+            if (!loadingText || !noActiveCars || !dashboardDiv) {
+                console.warn("Dashboard elements not fully loaded yet.");
+                return;
+            }
 
-        // ------------------------------
-        // 6. RENDERIZAR CARROS ATIVOS
-        // ------------------------------
-        function renderAtivos(lista) {
-            const box = document.getElementById("listaAtivos");
-            box.innerHTML = "";
+            // Limpa o intervalo anterior (se houver) para evitar duplicação
+            if (timerIntervalId) {
+                clearInterval(timerIntervalId);
+            }
 
-            lista.forEach(item => {
-                const bloco = document.createElement("div");
-                bloco.className =
-                    "bg-gray-800 p-4 rounded-lg flex justify-between items-center shadow";
+            loadingText.classList.add('hidden'); 
 
-                bloco.innerHTML = `
-                    <div>
-                        <p class="font-semibold">Placa: ${item.placa}</p>
-                        <p>${item.nome} — ${item.telefone}</p>
-                        <p class="text-sm text-gray-400">
-                            Entrada: ${item.entrada?.toDate().toLocaleString() ?? "Carregando..."}
-                        </p>
-                    </div>
+            if (activeCars.length === 0) {
+                dashboardDiv.innerHTML = '';
+                noActiveCars.classList.remove('hidden');
+                return;
+            }
+            
+            noActiveCars.classList.add('hidden');
 
-                    <button class="bg-red-600 hover:bg-red-700 px-3 py-2 rounded">
-                        Registrar Saída
-                    </button>
+            // Função que renderiza os cards e inicia o timer
+            const updateDashboardContent = () => {
+                dashboardDiv.innerHTML = activeCars.map(car => {
+                    const entryTimeMs = car.entryTime;
+                    const elapsedMs = Date.now() - entryTimeMs;
+                    const durationText = formatDuration(elapsedMs);
+
+                    return `
+                        <div id="${car.plate}" class="flex flex-col sm:flex-row items-center justify-between bg-white p-6 rounded-xl border-l-4 border-secondary shadow-lg">
+                            <div class="mb-3 sm:mb-0">
+                                <p class="text-xl font-mono tracking-widest text-gray-800">PLACA: <span class="text-2xl font-bold text-secondary">${car.plate}</span></p>
+                                <p class="text-sm text-gray-500">Entrada: ${formatTimestamp(entryTimeMs)}</p>
+                                <p class="text-sm text-gray-500">ID de Rastreamento: ${car.id}</p>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-sm font-medium text-gray-700">Tempo de Permanência:</p>
+                                <p id="timer-${car.id}" class="text-3xl font-extrabold text-primary">${durationText}</p>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            };
+
+            // 1. Renderiza o conteúdo inicial
+            updateDashboardContent();
+
+            // 2. Inicia o intervalo de atualização do tempo a cada 1 segundo
+            timerIntervalId = setInterval(() => {
+                activeCars.forEach(car => {
+                    const timerElement = document.getElementById(`timer-${car.id}`);
+                    if (timerElement) {
+                        const elapsedMs = Date.now() - car.entryTime;
+                        timerElement.textContent = formatDuration(elapsedMs);
+                    }
+                });
+            }, 1000);
+        }
+
+        /**
+         * Renderiza a tabela de histórico.
+         * @param {Array<object>} historyRecords Lista dos documentos de histórico.
+         */
+        function renderHistory(historyRecords) {
+            const historyBody = document.getElementById('historyBody');
+
+            if (!historyBody) return; // Adicionar verificação de elemento
+
+            if (historyRecords.length === 0) {
+                historyBody.innerHTML = `<tr><td colspan="4" class="text-center text-gray-500 py-4">Nenhum registro de histórico encontrado.</td></tr>`;
+                return;
+            }
+
+            historyBody.innerHTML = historyRecords.map(record => {
+                const durationText = formatDuration(record.duration);
+                const entryText = formatTimestamp(record.entryTime);
+                const exitText = formatTimestamp(record.exitTime);
+
+                return `
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${record.plate}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${entryText}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${exitText}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-primary">${durationText}</td>
+                    </tr>
                 `;
-
-                bloco.querySelector("button").onclick = () => registrarSaida(item.id, item);
-
-                box.appendChild(bloco);
-            });
+            }).join('');
         }
 
-
-        // ------------------------------
-        // 7. RENDERIZAR HISTÓRICO
-        // ------------------------------
-        function renderHistorico(lista) {
-            const box = document.getElementById("listaHistorico");
-            box.innerHTML = "";
-
-            lista.forEach(item => {
-                const bloco = document.createElement("div");
-                bloco.className =
-                    "bg-gray-800 p-3 rounded-lg shadow";
-
-                const tempo = item.saida && item.entrada
-                    ? ((item.saida.toDate() - item.entrada.toDate()) / 60000).toFixed(0)
-                    : "—";
-
-                bloco.innerHTML = `
-                    <p class="font-semibold">Placa: ${item.placa}</p>
-                    <p>${item.nome} — ${item.telefone}</p>
-                    <p class="text-sm text-gray-400">Entrada: ${item.entrada.toDate().toLocaleString()}</p>
-                    <p class="text-sm text-gray-400">Saída: ${item.saida.toDate().toLocaleString()}</p>
-                    <p class="text-sm text-green-400 mt-1">Tempo total: ${tempo} min</p>
-                `;
-
-                box.appendChild(bloco);
-            });
-        }
-
-
-        // ------------------------------
-        // 8. LISTENERS EM TEMPO REAL
-        // ------------------------------
-        onSnapshot(colAtivos, (snap) => {
-            const dados = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            renderAtivos(dados);
-        });
-
-        onSnapshot(colHistorico, (snap) => {
-            const dados = snap.docs.map(d => d.data());
-            renderHistorico(dados.reverse());
-        });
-
+        // Inicia a aplicação ao carregar a página
+        window.onload = initializeFirebase;
     </script>
-
 </body>
 </html>
